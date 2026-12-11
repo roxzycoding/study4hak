@@ -1,69 +1,79 @@
 import { z } from 'zod';
 
-export const HakSubjectSchema = z.enum([
+export const HAK_SUBJECT_VALUES = [
   'UNCO',
   'BW',
   'RECHT',
   'WOS',
   'OTHER',
-]);
+] as const;
 
-export const GeneratedStudySetSchema = z.object({
-    title: z.string().min(3).max(140),
-    summary: z.string().min(20),
-    keyTakeaways: z.array(z.string().min(3)).min(2).max(10),
-    flashcards: z
-        .array(
-            z.object({
-                front: z.string().min(2),
-                back: z.string().min(2),
-            })
-        )
-        .min(3)
-        .max(20),
-    exercises: z
-        .array(
-            z.object({
-                type: z.enum(["BOOKING", "CASE", "MULTIPLE_CHOICE"]),
-                prompt: z.string().min(5),
-                solutionJson: z.object({
-                    entries: z
-                        .array(
-                            z.object({
-                                debit: z.string(),
-                                credit: z.string(),
-                                amount: z.number(),
-                            })
-                        )
-                        .nullable(),
-                    expectedPoints: z.array(z.string()).nullable(),
-                    correctOption: z.string().nullable(),
-                    explanation: z.string().min(5),
-                }),
-            })
-        )
-        .min(1)
-        .max(10),
+export const HakSubjectSchema = z.enum(HAK_SUBJECT_VALUES);
+export type HakSubject = z.infer<typeof HakSubjectSchema>;
+
+export const EXERCISE_TYPE_VALUES = [
+  'BOOKING',
+  'CASE',
+  'MULTIPLE_CHOICE',
+] as const;
+
+export const ExerciseTypeSchema = z.enum(EXERCISE_TYPE_VALUES);
+export type ExerciseType = z.infer<typeof ExerciseTypeSchema>;
+
+export const ExerciseSolutionSchema = z.object({
+  debit: z.string().nullable().optional(),
+  credit: z.string().nullable().optional(),
+  amount: z.number().nullable().optional(),
+  options: z.array(z.string()).nullable().optional(),
+  correctOption: z.string().nullable().optional(),
+  sampleAnswer: z.string().nullable().optional(),
+  explanation: z.string().min(1),
 });
 
-export type GeneratedStudyType = z.infer<typeof GeneratedStudySetSchema>;
+export const FlashcardItemSchema = z.object({
+  front: z.string().min(1),
+  back: z.string().min(1),
+});
 
-export function buildHakPrompt(subject: string, grade: number): string {
-    return `
-        Du bist ein erfahrener HAK-Lernassistent in Österreich (Lehrplan Handlesakademie, 1. bis 5. Jahrgang).
-        Erstelle aus den hochgeladenen Unterrichtsunterlagen (Mitschriften, Fotos, PDFs) ein strukturiertes Lernset für:
-        - Fach: ${subject}
-        - Jahrgang: ${grade}. Jahrgang HAK
+export const ExerciseItemSchema = z.object({
+  type: ExerciseTypeSchema,
+  prompt: z.string().min(1),
+  solutionJson: ExerciseSolutionSchema,
+});
 
-        Regeln:
-        1. Verwende konsequent österreichische Fachbegriffe, Gesetze (z. B. UGB, ABGB, KSchG, EStG, UStG) und den österreichischen Einheitskontenrahmen.
-        2. Bei Rechnungswesen (UNCO): Berücksichtige österreichische Umsatzsteuersätze (20% Normalsteuersatz, 10% / 13% ermäßigt) und klare Soll-an-Haben-Logik.
-        3. Schreibe "summary" und "keyTakeaways" präzise und schülergerecht auf Deutsch, zugeschnitten auf Schularbeiten an der HAK.
-        4. Erstelle Karteikarten ("flashcards") für Begriffe, Formlen, Konten und typische Prüfungsfragen.
-        5. Erstelle praxisnahe Übungsaufgaben ("exercises"):
-            - Für BOOKING: Fülle "entries" mit Soll-Konto, Haben Konto und Betrag (sonst null).
-            - Für CASE: Fülle "expectedPoints" mit den wichtigsten Bewertungskriterien (sonst null).
-            - Für MULTIPLE_CHOICE: Fülle "correctOption" (sonst null).
-            - Fülle "explanation" immer mit einer klaren Schritt-für-Schritt-Erklären.
-    `.trim();
+export const GeneratedStudySetSchema = z.object({
+  title: z.string().min(1),
+  summary: z.string().min(1),
+  keyTakeaways: z.array(z.string().min(1)).min(1),
+  flashcards: z.array(FlashcardItemSchema).min(1),
+  exercises: z.array(ExerciseItemSchema).min(1),
+});
+
+export type GeneratedStudySet = z.infer<typeof GeneratedStudySetSchema>;
+
+const SUBJECT_CONTEXT: Record<HakSubject, string> = {
+  UNCO: 'Unternehmensrechnung & Controlling (österreichischer Einheitskontenrahmen, UGB, EStG, USt/Vorsteuer, AfA, Kostenrechnung)',
+  BW: 'Betriebswirtschaft (Unternehmensgründung, Beschaffung, Marketing, Finanzierung, Organisation nach HAK-Lehrplan)',
+  RECHT: 'Wirtschaftsrecht (österreichisches Zivil-, Unternehmens-, Vertrags- und Arbeitsrecht)',
+  WOS: 'Volkswirtschaft / Wirtschafts- und Sozialkunde (Markt, Preisbildung, Konjunktur, Geld- und Fiskalpolitik, EU/Österreich)',
+  OTHER: 'Fachübergreifende oder sonstige HAK-Lerninhalte',
+};
+
+export function buildHakPrompt(subject: HakSubject, grade: number): string {
+  const subjectDescription = SUBJECT_CONTEXT[subject];
+
+  return [
+    `Erstelle ein strukturiertes HAK-Lernset auf Deutsch für den ${grade}. Jahrgang einer österreichischen Handelsakademie (HAK).`,
+    `Fachbereich (hak_subject): ${subject} — ${subjectDescription}.`,
+    'Analysiere das beigefügte Dokument/Bild sorgfältig und leite daraus ab:',
+    '1. title: Prägnanter, schularbeitsrelevanter Titel.',
+    '2. summary: Klare, strukturierte Zusammenfassung des Stoffs.',
+    '3. keyTakeaways: Liste der wichtigsten Kernaussagen und Prüfungs-Merksätze.',
+    '4. flashcards: Lernfreundliche Karteikarten (Vorderseite/Frage und Rückseite/Antwort).',
+    '5. exercises: Übungsaufgaben mit exakt einem der folgenden Typen (exercise_type):',
+    '   - "BOOKING": Buchungsfall mit Soll-Konto (debit), Haben-Konto (credit), Betrag (amount) und Erklärung (explanation).',
+    '   - "CASE": Praxis-/Fallbeispiel mit Musterlösung (sampleAnswer) und Erklärung (explanation).',
+    '   - "MULTIPLE_CHOICE": Auswahlfrage mit options (Array von Antwortmöglichkeiten), correctOption und explanation.',
+    'Halte dich strikt an österreichische Fachbegriffe und rechtliche/buchhalterische Standards.',
+  ].join('\n');
 }

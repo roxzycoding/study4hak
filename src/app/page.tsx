@@ -1,5 +1,5 @@
-import StudyStudio from "@/ui/studio/StudyStudio";
+import { redirect } from "next/navigation";
 
-export default function HomePage() {
-  return <StudyStudio />;
+export default function Home() {
+  redirect("/(app)/studio");
 }
